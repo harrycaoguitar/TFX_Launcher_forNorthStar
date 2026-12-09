@@ -45,10 +45,33 @@ pub fn is_vanilla_plus_installed(root: &Path) -> bool {
         && find_vanillaplus_in_profile(&profile)
 }
 
+const GITHUB_MIRRORS: &[&str] = &[
+    "https://ghfast.top/",
+    "https://gh-proxy.org/",
+    "https://gh-proxy.com/",
+    "https://edgeone.gh-proxy.com/",
+    "https://cdn.gh-proxy.com/",
+    "https://gh.ddlc.top/",
+    "https://tvv.tw/",
+    "https://wget.la/",
+    "https://ghproxy.net/",
+    "", // Direct GitHub fallback
+];
+
+const FALLBACK_CN_RELEASE: (&str, &str) = (
+    "1.17.7",
+    "https://github.com/R2NorthstarCN/R2NorthstarCN_Launcher/releases/download/v1.17.7/v1.17.7.zip",
+);
+const FALLBACK_GLOBAL_RELEASE: (&str, &str) = (
+    "1.31.16",
+    "https://github.com/R2Northstar/Northstar/releases/download/v1.31.16/Northstar.release.v1.31.16.zip",
+);
+
 async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(12))
         .timeout(Duration::from_secs(120))
-        .user_agent("TFX/2.0.0 installer")
+        .user_agent("TFX/2.1.4 installer")
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -65,11 +88,81 @@ async fn download_bytes(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("读取下载内容失败：{e}"))
 }
 
+async fn download_github_zip_with_mirrors(github_url: &str) -> Result<(Vec<u8>, String), String> {
+    let mut errors: Vec<String> = Vec::new();
+    for mirror in GITHUB_MIRRORS {
+        let candidate = if mirror.is_empty() {
+            github_url.to_string()
+        } else {
+            format!("{mirror}{github_url}")
+        };
+        let label = if mirror.is_empty() {
+            "github-direct"
+        } else {
+            mirror.trim_end_matches('/')
+        };
+        crate::logger::info("installer", &format!("Trying download source: {label}"));
+        let client = match reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(300))
+            .user_agent("TFX/2.1.4 installer")
+            .build()
+        {
+            Ok(c) => c,
+            Err(e) => {
+                errors.push(format!("{label}: {e}"));
+                continue;
+            }
+        };
+        let resp = match client.get(&candidate).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                crate::logger::warn("installer", &format!("Source {label} request failed: {e}"));
+                errors.push(format!("{label}: {e}"));
+                continue;
+            }
+        };
+        if !resp.status().is_success() {
+            let status = resp.status();
+            crate::logger::warn("installer", &format!("Source {label} HTTP {status}"));
+            errors.push(format!("{label}: HTTP {status}"));
+            continue;
+        }
+        match resp.bytes().await {
+            Ok(b) if b.len() > 1024 && b[0] == 0x50 && b[1] == 0x4B => {
+                crate::logger::info(
+                    "installer",
+                    &format!("Downloaded {} bytes successfully from {label}", b.len()),
+                );
+                return Ok((b.to_vec(), label.to_string()));
+            }
+            Ok(b) => {
+                crate::logger::warn(
+                    "installer",
+                    &format!("Source {label} returned invalid ZIP payload ({} bytes)", b.len()),
+                );
+                errors.push(format!("{label}: invalid zip ({} bytes)", b.len()));
+            }
+            Err(e) => {
+                crate::logger::warn("installer", &format!("Source {label} stream failed: {e}"));
+                errors.push(format!("{label}: {e}"));
+            }
+        }
+    }
+    Err(format!(
+        "所有下载源均连接失败（已自动尝试 {} 条镜像及 GitHub 直连），请检查网络或开启 Watt Toolkit / 加速器加速 GitHub 后重试。最后错误：{}",
+        GITHUB_MIRRORS.len().saturating_sub(1),
+        errors.last().cloned().unwrap_or_else(|| "unknown".into())
+    ))
+}
+
 async fn fetch_github_zip_asset(repo: &str) -> Result<(String, String), String> {
     let api = format!("https://api.github.com/repos/{repo}/releases/latest");
     let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent("TFX/2.0.0 updater")
+        .connect_timeout(Duration::from_secs(6))
+        .timeout(Duration::from_secs(10))
+        .user_agent("TFX/2.1.4 updater")
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
@@ -108,6 +201,24 @@ async fn fetch_github_zip_asset(repo: &str) -> Result<(String, String), String> 
     Ok((tag, zip_url))
 }
 
+async fn resolve_northstar_release(reg: &str) -> (String, String) {
+    let (repo, fallback) = if reg == "global" {
+        ("R2Northstar/Northstar", FALLBACK_GLOBAL_RELEASE)
+    } else {
+        ("R2NorthstarCN/R2NorthstarCN_Launcher", FALLBACK_CN_RELEASE)
+    };
+    match fetch_github_zip_asset(repo).await {
+        Ok(pair) => pair,
+        Err(err) => {
+            crate::logger::warn(
+                "installer",
+                &format!("GitHub API lookup failed for {repo} ({err}); using built-in fallback release v{}", fallback.0),
+            );
+            (fallback.0.to_string(), fallback.1.to_string())
+        }
+    }
+}
+
 /// Installs Northstar CN or Global into `root`. Uses local bundle cache first;
 /// if absent on a fresh PC, automatically downloads the latest official release ZIP from GitHub.
 pub async fn install_northstar(app: &AppHandle, region: &str) -> Result<Value, String> {
@@ -137,16 +248,12 @@ pub async fn install_northstar(app: &AppHandle, region: &str) -> Result<Value, S
         return Ok(json!({ "ok": true, "installed": true, "region": reg, "source": "cache" }));
     }
 
-    // 2. Online path: download latest release zip from GitHub
-    let repo = if reg == "global" {
-        "R2Northstar/Northstar"
-    } else {
-        "R2NorthstarCN/R2NorthstarCN_Launcher"
-    };
+    // 2. Online path: resolve latest release (with built-in fallback if GitHub API is unreachable)
+    // and download via multi-mirror automatic failover.
     emit_progress(app, "northstar-client-progress", label, "staging", 25);
-    let (ver, zip_url) = fetch_github_zip_asset(repo).await?;
+    let (ver, zip_url) = resolve_northstar_release(reg).await;
     emit_progress(app, "northstar-client-progress", label, "staging", 45);
-    let bytes = download_bytes(&zip_url).await?;
+    let (bytes, source_used) = download_github_zip_with_mirrors(&zip_url).await?;
     emit_progress(app, "northstar-client-progress", label, "committing", 80);
 
     if reg == "cn" {
@@ -160,7 +267,7 @@ pub async fn install_northstar(app: &AppHandle, region: &str) -> Result<Value, S
     emit_progress(app, "northstar-client-progress", label, "complete", 100);
     let lib = mods::scan_library();
     let _ = app.emit("mods", &lib);
-    Ok(json!({ "ok": true, "installed": true, "region": reg, "version": ver, "source": "github" }))
+    Ok(json!({ "ok": true, "installed": true, "region": reg, "version": ver, "source": source_used }))
 }
 
 /// Automatically downloads & installs VanillaPlus from Thunderstore (`NachosChipeados/VanillaPlus`)
@@ -194,9 +301,9 @@ pub async fn install_vanilla_plus(app: &AppHandle) -> Result<Value, String> {
         emit_progress(app, "vanilla-client-progress", "VanillaPlus · 框架", "staging", 25);
         let copied_local = launch::copy_global_loader_for_official(&root);
         if !copied_local {
-            // Download Global Northstar release ZIP from GitHub and extract loader files into R2Titanfall
-            let (_ver, zip_url) = fetch_github_zip_asset("R2Northstar/Northstar").await?;
-            let bytes = download_bytes(&zip_url).await?;
+            // Download Global Northstar release ZIP via multi-mirror failover and extract loader files into R2Titanfall
+            let (_ver, zip_url) = resolve_northstar_release("global").await;
+            let (bytes, _source) = download_github_zip_with_mirrors(&zip_url).await?;
             let tmp_dir = std::env::temp_dir().join(format!("tfx-global-loader-{}", std::process::id()));
             let _ = fs::remove_dir_all(&tmp_dir);
             catalog::extract_zip_bytes(&bytes, &tmp_dir)?;
@@ -285,4 +392,53 @@ pub async fn install_vanilla_plus(app: &AppHandle) -> Result<Value, String> {
         "profile": profile.to_string_lossy(),
         "status": launch::vanilla_client_status()
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    #[ignore = "Live network download & extraction verification"]
+    async fn live_mirror_install_cn_deploy_check() {
+        let (ver, url) = resolve_northstar_release("cn").await;
+        println!("RESOLVED_CN: ver={ver} url={url}");
+        let (bytes, source) = download_github_zip_with_mirrors(&url)
+            .await
+            .expect("CN mirror download should succeed");
+        println!("DOWNLOADED_CN: bytes={} source={source}", bytes.len());
+
+        let tmp = std::env::temp_dir().join(format!("tfx-cn-install-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let extracted = catalog::extract_zip_bytes(&bytes, &tmp).expect("ZIP extraction should succeed");
+        println!("EXTRACTED_FILES={extracted}");
+
+        let mut top_entries: Vec<String> = fs::read_dir(&tmp)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        top_entries.sort();
+        println!("TOP_LEVEL_ENTRIES={top_entries:?}");
+
+        let detected = launch::detect_installed_channel(&tmp);
+        println!("DETECTED_CHANNEL={detected:?}");
+
+        let has_exe = tmp.join("NorthstarLauncher.exe").is_file();
+        let has_dll = tmp.join("Northstar.dll").is_file();
+        let has_core_mod = tmp
+            .join("R2Northstar")
+            .join("mods")
+            .join("Northstar.Client")
+            .join("mod.json")
+            .is_file();
+        println!("HAS_EXE={has_exe} HAS_DLL={has_dll} HAS_CORE_MOD={has_core_mod}");
+
+        let _ = fs::remove_dir_all(&tmp);
+        assert!(extracted > 10, "expected >10 extracted files");
+        assert!(has_exe || has_dll, "expected Northstar binary at game root, got top={top_entries:?}");
+        assert!(has_core_mod, "expected R2Northstar/mods/Northstar.Client/mod.json at game root, got top={top_entries:?}");
+        assert_eq!(detected.as_ref().map(|(c, _)| *c), Some("cn"));
+    }
 }

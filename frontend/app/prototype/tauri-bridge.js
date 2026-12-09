@@ -24,14 +24,26 @@
       'mods',
       'installed-mod',
       'removed-mod',
+      'failed-mod',
       'launch-status',
       'skin-import-progress',
       'weapon-library-progress',
+      'northstar-client-progress',
+      'vanilla-client-progress',
+      'dds-progress',
+      'vtf-progress',
+      'r1delta-progress',
       'newpath',
       'globalpath-selected',
       'window-state',
+      'tfx-drag-state',
     ]) {
-      tauriListen(ch, (ev) => emitLocal(ch, ev?.payload)).catch(() => {});
+      tauriListen(ch, (ev) => {
+        if (ch === 'changed-settings' && ev?.payload && typeof ev.payload === 'object') {
+          liveSettings = { ...liveSettings, ...ev.payload };
+        }
+        emitLocal(ch, ev?.payload);
+      }).catch(() => {});
     }
   }
 
@@ -68,6 +80,8 @@
     modProfileServer: 'cn',
     vanillaModsEnabled: false,
     eaEmulator: false,
+    cnDirectConnect: false,
+    directConnectServers: [],
     independentServerMods: false,
     nsupdate: true,
     nsargs: '-multiple',
@@ -77,7 +91,11 @@
   window.fold = Object.freeze({
     loadSettings: () => ({ exists: true, data: JSON.parse(JSON.stringify(liveSettings)) }),
     getDroppedFilePath: (file) => file?.path || file?.name || '',
-    reportError: (msg) => console.error('[TFX 3.0]', msg),
+    reportError: (msg) => {
+      const text = String(msg || '');
+      console.error('[TFX 3.0]', text);
+      tauriInvoke('log_client_event', { level: 'ERROR', scope: 'ui', message: text }).catch(() => {});
+    },
     openExternal: (url) => { tauriInvoke('open_external', { url: String(url || '') }).catch(() => {}); },
     openPath: (target) => { tauriInvoke('open_path', { target: String(target || '') }).catch(() => {}); },
     normalizeUiLanguage: normalize,
@@ -128,6 +146,17 @@
             region: input.region === 'global' ? 'global' : 'cn',
             force: input.force === true,
           });
+        case 'direct-servers-list':
+          return tauriInvoke('get_direct_servers');
+        case 'direct-servers-ping':
+          return tauriInvoke('ping_direct_servers', {
+            targets: Array.isArray(input?.targets) ? input.targets.map(String) : [],
+          });
+        case 'launch-direct':
+          return tauriInvoke('launch_game', {
+            gameVersion: 'northstar',
+            connectAddr: String(input?.id || input?.address || ''),
+          });
         case 'request':
           return tauriInvoke('fetch_thunderstore');
 
@@ -140,9 +169,10 @@
         case 'vanilla-client-install':
           return tauriInvoke('install_vanilla_client');
         case 'dds-protection-status':
-        case 'dds-protection-set':
         case 'dds-protection-capture':
           return tauriInvoke('dds_protection_status');
+        case 'dds-protection-set':
+          return tauriInvoke('dds_protection_set', { enabled: input?.enabled !== false });
 
         case 'set-mod-state':
           return tauriInvoke('set_mod_state', { payload: input });
@@ -175,19 +205,24 @@
           return tauriInvoke('skin_import_install');
 
         case 'ea-status':
-        case 'ea-refresh':
           return tauriInvoke('ea_status');
+        case 'ea-refresh':
+          return tauriInvoke('ea_refresh');
         case 'ea-diagnostics':
         case 'ea-diagnostics-get':
         case 'ea-diagnostics-run':
           return tauriInvoke('ea_diagnostics');
         case 'ea-diagnostics-copy': {
-          const diag = await tauriInvoke('ea_diagnostics');
-          navigator.clipboard?.writeText(JSON.stringify(diag, null, 2)).catch(() => {});
+          const res = await tauriInvoke('ea_diagnostics');
+          navigator.clipboard?.writeText(JSON.stringify(res?.diagnostics || res, null, 2)).catch(() => {});
           return { ok: true };
         }
-        case 'ea-diagnostics-repair':
-          return { ok: true, repaired: true, diagnostics: await tauriInvoke('ea_diagnostics') };
+        case 'ea-diagnostics-repair': {
+          const res = await tauriInvoke('ea_repair');
+          if (res?.settings) liveSettings = res.settings;
+          else liveSettings = { ...liveSettings, eaEmulator: true };
+          return res;
+        }
         case 'ea-diagnostics-open-log':
         case 'launcher-log-open':
           await tauriInvoke('open_logs_folder').catch(() => {});
@@ -197,12 +232,21 @@
         case 'ea-logout':
           return tauriInvoke('ea_logout');
         case 'ea-login':
-          return { ok: false, error: '3.0 原生版推荐使用 EA App 官方客户端登录，或使用 2.0 缓存的 EA 凭据。' };
+          return tauriInvoke('ea_login', {
+            reset: Boolean(input?.reset),
+            accountId: String(input?.accountId || ''),
+          });
 
-        case 'global-game-root-install':
-          return tauriInvoke('pick_game_directory', { global: true });
-        case 'china-game-root-install':
-          return tauriInvoke('pick_game_directory', { global: false });
+        case 'global-game-root-install': {
+          const res = await tauriInvoke('pick_game_directory', { global: true });
+          if (res?.settings) liveSettings = res.settings;
+          return res;
+        }
+        case 'china-game-root-install': {
+          const res = await tauriInvoke('pick_game_directory', { global: false });
+          if (res?.settings) liveSettings = res.settings;
+          return res;
+        }
         case 'northstar-client-install':
           return tauriInvoke('install_northstar_client', {
             region: input.region === 'global' ? 'global' : 'cn',
@@ -232,6 +276,7 @@
         case 'r1delta-install':
         case 'r1delta-launch':
           return tauriInvoke('r1delta_launch', { steam: false });
+        case 'r1delta-launch-ea':
         case 'r1delta-launch-steam':
           return tauriInvoke('r1delta_launch', { steam: true });
         case 'r1delta-servers':
@@ -247,10 +292,15 @@
         case 'launcher-update-check':
           return tauriInvoke('check_update', { kind: 'launcher' });
         case 'launcher-update-open':
+        case 'launcher-update-install':
           await tauriInvoke('open_external', { url: 'https://github.com/harrycaoguitar/TFX_Launcher_forNorthStar/releases' }).catch(() => {});
           return { ok: true };
         case 'northstar-update-check':
           return tauriInvoke('check_update', { kind: 'northstar' });
+        case 'northstar-update-install':
+          return tauriInvoke('install_northstar_client', {
+            region: input?.region === 'global' || liveSettings.northstarRegion === 'global' ? 'global' : 'cn',
+          });
         case 'download-cache-clear':
           return tauriInvoke('clear_download_cache');
 
@@ -270,7 +320,7 @@
         return;
       }
       if (channel === 'get-version') {
-        setTimeout(() => emitLocal('version', { launcher: '2.0.0', viper: '2.0.0', ns: '1.31.1' }), 10);
+        setTimeout(() => emitLocal('version', { launcher: '2.1.4', viper: '2.1.4', ns: '1.31.1' }), 10);
         return;
       }
       if (channel === 'gui-getmods') {
@@ -295,12 +345,16 @@
       if (channel === 'setpath' || channel === 'setglobalpath') {
         tauriInvoke('pick_game_directory', { global: channel === 'setglobalpath' })
           .then((res) => {
-            if (res?.settings) liveSettings = res.settings;
+            if (res?.settings) {
+              liveSettings = res.settings;
+              emitLocal('changed-settings', res.settings);
+            }
             if (!res?.cancelled) {
+              emitLocal(channel === 'setglobalpath' ? 'globalpath-selected' : 'newpath', { path: res?.path || '' });
               tauriInvoke('get_mods').then((lib) => emitLocal('mods', lib)).catch(() => {});
             }
           })
-          .catch(() => {});
+          .catch((e) => emitLocal('unknown-error', String(e)));
         return;
       }
       if (channel === 'launch-ns' || channel === 'launch-vanilla') {

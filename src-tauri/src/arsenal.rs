@@ -133,6 +133,145 @@ pub fn weapon_library_list() -> Value {
     })
 }
 
+fn collect_files_recursive(dir: &Path, base: &Path, out: &mut Vec<String>, bytes: &mut u64, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for e in entries.flatten() {
+        if out.len() >= limit {
+            break;
+        }
+        let p = e.path();
+        if p.is_dir() {
+            collect_files_recursive(&p, base, out, bytes, limit);
+        } else if p.is_file() {
+            *bytes += fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+            let rel = p
+                .strip_prefix(base)
+                .unwrap_or(&p)
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(rel);
+        }
+    }
+}
+
+fn find_mod_json_dirs(root: &Path, out: &mut Vec<PathBuf>) {
+    if root.join("mod.json").is_file() {
+        out.push(root.to_path_buf());
+        return;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            find_mod_json_dirs(&p, out);
+        }
+    }
+}
+
+pub fn classify_import_format(source_name: &str, files: &[String]) -> String {
+    let lower = source_name.to_ascii_lowercase();
+    let has_mod_json = files.iter().any(|f| {
+        let fl = f.replace('\\', "/").to_ascii_lowercase();
+        fl == "mod.json" || fl.ends_with("/mod.json")
+    });
+    let has_ts_manifest = files.iter().any(|f| {
+        let fl = f.replace('\\', "/").to_ascii_lowercase();
+        fl == "manifest.json" || fl.ends_with("/manifest.json")
+    });
+    let joined_files = files.join(" ").to_ascii_lowercase();
+
+    if lower.contains("icepick") {
+        "icepick".to_string()
+    } else if has_mod_json || (has_ts_manifest && joined_files.contains("mods/")) {
+        "mod".to_string()
+    } else if lower.ends_with(".dds") || joined_files.contains(".dds") {
+        "dds".to_string()
+    } else if lower.ends_with(".vtf") || joined_files.contains(".vtf") {
+        "vtf".to_string()
+    } else {
+        "mod".to_string()
+    }
+}
+
+pub fn deploy_northstar_mod_source(source_path: &Path, source_name: &str, target_base: &Path) -> Result<Vec<String>, String> {
+    fs::create_dir_all(target_base).map_err(|e| format!("创建模组目录失败：{e}"))?;
+    let clean_name = source_name
+        .trim_end_matches(".zip")
+        .trim_end_matches(".ZIP")
+        .trim()
+        .to_string();
+    let mut installed_dirs: Vec<String> = Vec::new();
+
+    let (work_root, tmp_to_cleanup) = if source_path.is_file()
+        && source_name.to_ascii_lowercase().ends_with(".zip")
+    {
+        let tmp = std::env::temp_dir().join(format!(
+            "tfx-mod-stage-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis())
+                .unwrap_or(0)
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        let bytes = fs::read(source_path).map_err(|e| format!("读取压缩包失败：{e}"))?;
+        catalog::extract_zip_bytes(&bytes, &tmp)?;
+        (tmp.clone(), Some(tmp))
+    } else if source_path.is_dir() {
+        (source_path.to_path_buf(), None)
+    } else {
+        return Err("不支持的模组文件格式（请拖入 .zip 压缩包或模组文件夹）".into());
+    };
+
+    let mut mod_dirs = Vec::new();
+    find_mod_json_dirs(&work_root, &mut mod_dirs);
+
+    if !mod_dirs.is_empty() {
+        for mod_dir in mod_dirs {
+            let dir_name = if mod_dir == work_root {
+                clean_name.clone()
+            } else {
+                mod_dir
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(|s| s.to_string())
+                    .unwrap_or_else(|| clean_name.clone())
+            };
+            if matches!(
+                dir_name.as_str(),
+                "Northstar.Client" | "Northstar.Custom" | "Northstar.CustomServers"
+            ) {
+                continue;
+            }
+            let dest = target_base.join(&dir_name);
+            if dest.exists() {
+                let _ = fs::remove_dir_all(&dest);
+            }
+            copy_dir_recursive(&mod_dir, &dest)?;
+            installed_dirs.push(dir_name);
+        }
+    } else {
+        let dest = target_base.join(&clean_name);
+        if dest.exists() {
+            let _ = fs::remove_dir_all(&dest);
+        }
+        copy_dir_recursive(&work_root, &dest)?;
+        installed_dirs.push(clean_name);
+    }
+
+    if let Some(tmp) = tmp_to_cleanup {
+        let _ = fs::remove_dir_all(tmp);
+    }
+    Ok(installed_dirs)
+}
+
 pub fn inspect_path(app: &AppHandle, path: PathBuf) -> Result<Value, String> {
     let source_name = path
         .file_name()
@@ -152,7 +291,7 @@ pub fn inspect_path(app: &AppHandle, path: PathBuf) -> Result<Value, String> {
         if lower.ends_with(".zip") {
             if let Ok(raw) = fs::read(&path) {
                 if let Ok(mut z) = zip::ZipArchive::new(std::io::Cursor::new(raw)) {
-                    for i in 0..z.len().min(64) {
+                    for i in 0..z.len().min(512) {
                         if let Ok(f) = z.by_index(i) {
                             if !f.is_dir() {
                                 files.push(f.name().to_string());
@@ -165,28 +304,11 @@ pub fn inspect_path(app: &AppHandle, path: PathBuf) -> Result<Value, String> {
             files.push(source_name.clone());
         }
     } else if path.is_dir() {
-        if let Ok(entries) = fs::read_dir(&path) {
-            for e in entries.flatten().take(64) {
-                let p = e.path();
-                if p.is_file() {
-                    bytes += fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
-                    files.push(e.file_name().to_string_lossy().into_owned());
-                }
-            }
-        }
+        collect_files_recursive(&path, &path, &mut files, &mut bytes, 512);
     }
 
     let joined_files = files.join(" ").to_ascii_lowercase();
-    let format = if lower.ends_with(".dds") || joined_files.contains(".dds") {
-        "dds"
-    } else if lower.ends_with(".vtf") || joined_files.contains(".vtf") {
-        "vtf"
-    } else if lower.contains("icepick") {
-        "icepick"
-    } else {
-        "mod"
-    }
-    .to_string();
+    let format = classify_import_format(&source_name, &files);
 
     let weapon_ids = infer_weapons_from_names(&[source_name.clone(), joined_files]);
     let pkg_id = format!(
@@ -301,18 +423,15 @@ pub fn install_pending(app: &AppHandle) -> Result<Value, String> {
         } else {
             settings::resolve_profile_dir(&PathBuf::from(&root_str), &conf, server == "official").join("mods")
         };
-        let folder_name = pending
-            .source_name
-            .trim_end_matches(".zip")
-            .to_string();
-        let dest = target_base.join(&folder_name);
-
-        if pending.source_path.is_file() && pending.source_name.to_ascii_lowercase().ends_with(".zip") {
-            let bytes = fs::read(&pending.source_path).map_err(|e| e.to_string())?;
-            catalog::extract_zip_bytes(&bytes, &dest)?;
-        } else if pending.source_path.is_dir() {
-            copy_dir_recursive(&pending.source_path, &dest)?;
-        }
+        let installed_dirs = deploy_northstar_mod_source(&pending.source_path, &pending.source_name, &target_base)?;
+        crate::logger::info(
+            "arsenal",
+            &format!(
+                "Installed mod(s) {:?} into {}",
+                installed_dirs,
+                target_base.display()
+            ),
+        );
         let lib = mods::scan_library();
         let _ = app.emit("mods", &lib);
     } else {
@@ -381,4 +500,38 @@ pub fn restore_record(app: &AppHandle, weapon_id: &str, record_id: Option<&str>)
         json!({ "stage": "installing", "sourceName": weapon_id, "phase": "complete", "percent": 100 }),
     );
     Ok(json!({ "ok": true, "stateRestored": true }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn northstar_mod_with_vtf_classifies_as_mod_and_deploys_flat() {
+        let files = vec![
+            "Bonebreaker_Mastiff/mod.json".to_string(),
+            "Bonebreaker_Mastiff/mod/materials/mastiff.vtf".to_string(),
+        ];
+        assert_eq!(
+            classify_import_format("Bonebreaker_Mastiff_v24.zip", &files),
+            "mod"
+        );
+        assert_eq!(
+            classify_import_format("car_skin.zip", &["materials/car.vtf".to_string()]),
+            "vtf"
+        );
+
+        let base = std::env::temp_dir().join(format!("tfx-arsenal-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let src = base.join("wrapper");
+        let inner = src.join("mods").join("Bonebreaker_Mastiff");
+        fs::create_dir_all(&inner).unwrap();
+        fs::write(inner.join("mod.json"), br#"{"Name":"Bonebreaker Mastiff"}"#).unwrap();
+        let target_mods = base.join("R2Northstar").join("mods");
+
+        let installed = deploy_northstar_mod_source(&src, "wrapper", &target_mods).unwrap();
+        assert_eq!(installed, vec!["Bonebreaker_Mastiff".to_string()]);
+        assert!(target_mods.join("Bonebreaker_Mastiff").join("mod.json").is_file());
+        let _ = fs::remove_dir_all(&base);
+    }
 }

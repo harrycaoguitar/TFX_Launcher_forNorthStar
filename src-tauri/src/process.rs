@@ -25,6 +25,87 @@ const GAME_IMAGES: &[&str] = &[
     "northstarlauncher.exe",
 ];
 
+const OFFICIAL_EA_IMAGES: &[&str] = &[
+    "eadesktop.exe",
+    "eabackgroundservice.exe",
+    "origin.exe",
+    "originwebhelperservice.exe",
+    "originclientservice.exe",
+    "link2ea.exe",
+    "eaconnect_microsoft.exe",
+];
+
+const EXTERNAL_EA_EMULATOR_PATTERNS: &[&str] = &[
+    "ea-emulator",
+    "ea_emulator",
+    "eaemulator",
+    "ea-emu",
+    "ea_emu",
+    "originemulator",
+    "origin-emulator",
+    "origin_emulator",
+    "fakeorigin",
+    "fake-origin",
+    "fakelsx",
+    "ea模拟器",
+    "橘子模拟器",
+];
+
+pub fn is_official_ea_image(image: &str) -> bool {
+    let lower = image.trim().to_ascii_lowercase();
+    OFFICIAL_EA_IMAGES.contains(&lower.as_str())
+}
+
+pub fn is_external_ea_emulator_image(image: &str) -> bool {
+    let lower = image.trim().to_ascii_lowercase();
+    if lower.is_empty() || is_official_ea_image(&lower) {
+        return false;
+    }
+    if lower == "lsx.exe" {
+        return true;
+    }
+    EXTERNAL_EA_EMULATOR_PATTERNS.iter().any(|pat| lower.contains(pat))
+}
+
+pub fn has_official_ea_running(snap: &ProcessSnapshot) -> bool {
+    if !snap.ok {
+        return false;
+    }
+    snap.processes
+        .iter()
+        .any(|p| p.image == "eadesktop.exe" || p.image == "origin.exe")
+}
+
+/// Fast Win32 Toolhelp32 scan to detect a running third-party EA / Origin emulator process.
+pub fn detect_external_ea_emulator_process() -> Option<String> {
+    let my_pid = std::process::id();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+            return None;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = None;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                if entry.th32ProcessID != my_pid {
+                    let image = wide_cstr_to_string(&entry.szExeFile);
+                    if is_external_ea_emulator_image(&image) {
+                        found = Some(image);
+                        break;
+                    }
+                }
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessEntry {
@@ -61,6 +142,40 @@ fn query_exe_path(pid: u32) -> Option<String> {
         } else {
             None
         }
+    }
+}
+
+/// Returns the lowercase executable filename (e.g. `eadesktop.exe`) for a PID using Win32 APIs.
+pub fn image_name_for_pid(pid: u32) -> Option<String> {
+    if let Some(full) = query_exe_path(pid) {
+        if let Some(name) = std::path::Path::new(&full)
+            .file_name()
+            .and_then(|s| s.to_str())
+        {
+            return Some(name.to_ascii_lowercase());
+        }
+    }
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+            return None;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut found = None;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                if entry.th32ProcessID == pid {
+                    found = Some(wide_cstr_to_string(&entry.szExeFile).to_ascii_lowercase());
+                    break;
+                }
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+        found
     }
 }
 

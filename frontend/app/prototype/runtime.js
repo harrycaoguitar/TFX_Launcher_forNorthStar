@@ -119,20 +119,20 @@
     const template=document.createElement('template');template.innerHTML=originalHomePage();
     const content=template.content,stage=content.querySelector('.home-launch-v2');
     if(!stage)return template.innerHTML;
-    const r1=state.title==='tf1',steam=state.r1Mode==='steam';
+    const r1=state.title==='tf1',eaMode=state.r1Mode==='ea';
     const titles=document.createElement('div');titles.className='hover-track segment title-choice';titles.setAttribute('aria-label','选择游戏');
     titles.innerHTML=['tf1','tf2'].map((id,i)=>'<button data-action="title-'+id+'" aria-pressed="'+(state.title===id)+'" class="'+(state.title===id?'active':'')+'">泰坦陨落 '+(i+1)+'</button>').join('');
     content.querySelector('.page-heading .heading-actions').prepend(titles);
     if(r1){
       stage.classList.add('titanfall-one');stage.querySelector('.launch-edition').textContent='TFX / TITANFALL 1';stage.querySelector('.launch-topline .segment').remove();
       stage.querySelector('.launch-label').innerHTML='<span>启动方式</span><span class="faint">TITANFALL 1</span>';
-      stage.querySelector('.region-choice').innerHTML='<button class="region-option '+(steam?'active':'')+'" data-action="r1mode-steam" aria-pressed="'+steam+'"><strong>Steam</strong><small>原版游戏</small></button><button class="region-option '+(!steam?'active':'')+'" data-action="r1mode-delta" aria-pressed="'+!steam+'"><strong>Delta</strong><small>社区客户端</small></button>';
-      const ready=steam||titanfall1.installed&&titanfall1.gameInstalled;
+      stage.querySelector('.region-choice').innerHTML='<button class="region-option '+(eaMode?'active':'')+'" data-action="r1mode-ea" aria-pressed="'+eaMode+'"><strong>EA</strong><small>原版游戏</small></button><button class="region-option '+(!eaMode?'active':'')+'" data-action="r1mode-delta" aria-pressed="'+!eaMode+'"><strong>Delta</strong><small>社区客户端</small></button>';
+      const ready=eaMode||titanfall1.installed&&titanfall1.gameInstalled;
       if(ready)stage.querySelector('.status-dot').removeAttribute('style');
-      stage.querySelector('.launch-button').innerHTML=I(state.busy?'refresh':ready?'play':'download')+'<span class="launch-button-label">'+(state.busy?'正在启动':steam?'启动 Steam':ready?'启动 Delta':'安装并启动')+'</span>'+I('arrow');
+      stage.querySelector('.launch-button').innerHTML=I(state.busy?'refresh':ready?'play':'download')+'<span class="launch-button-label">'+(state.busy?'正在启动':eaMode?(titanfall1.gameInstalled?'启动 EA':'绑定并启动 EA'):ready?'启动 Delta':'安装并启动')+'</span>'+I('arrow');
       stage.querySelector('.launch-checklist').innerHTML=['游戏目录','Delta 核心','启动进程'].map(label=>'<li>'+I('checkcircle')+'<span>'+label+'</span></li>').join('');
       stage.querySelector('.path-label').textContent='泰坦陨落 1 游戏目录';stage.querySelector('.path').textContent=titanfall1.gamepath||'尚未选择游戏目录';stage.querySelector('.home-path .badge')?.remove();
-      content.querySelector('.home-bottom').innerHTML='<section class="panel"><div class="panel-header"><h2>Delta 安装</h2><span class="faint">R1DELTA</span></div><p class="r1-install-note">选择已购买并下载的泰坦陨落 1，启动器仅安装 Delta 核心。</p><div class="health-row"><span>核心版本</span><span>'+(titanfall1.version?esc(titanfall1.version):'未安装')+'</span></div><div class="path-strip"><div class="grow"><div class="path-label">Delta 核心目录</div><p class="path">'+esc(titanfall1.corepath||'安装后显示')+'</p></div></div></section><section class="panel"><div class="panel-header"><h2>启动检查</h2></div><div class="health-row"><span>游戏目录</span><span>'+(titanfall1.gameInstalled?'已找到':'未找到')+'</span></div><div class="health-row"><span>Delta 核心</span><span>'+(titanfall1.installed?'已就绪':'未安装')+'</span></div><div class="health-row"><span>启动方式</span><span>'+(steam?'Steam':'Delta')+'</span></div></section>';
+      content.querySelector('.home-bottom').innerHTML='<section class="panel"><div class="panel-header"><h2>Delta 安装</h2><span class="faint">R1DELTA</span></div><p class="r1-install-note">选择已购买并下载的泰坦陨落 1，启动器仅安装 Delta 核心。</p><div class="health-row"><span>核心版本</span><span>'+(titanfall1.version?esc(titanfall1.version):'未安装')+'</span></div><div class="path-strip"><div class="grow"><div class="path-label">Delta 核心目录</div><p class="path">'+esc(titanfall1.corepath||'安装后显示')+'</p></div></div></section><section class="panel"><div class="panel-header"><h2>启动检查</h2></div><div class="health-row"><span>游戏目录</span><span>'+(titanfall1.gameInstalled?'已找到':'未找到')+'</span></div><div class="health-row"><span>Delta 核心</span><span>'+(titanfall1.installed?'已就绪':'未安装')+'</span></div><div class="health-row"><span>启动方式</span><span>'+(eaMode?'EA':'Delta')+'</span></div></section>';
     }
     stage.classList.add('home-launch-editorial');
     const identity=document.createElement('div');identity.className='launch-identity';
@@ -148,6 +148,16 @@
     const commit=document.createElement('div');commit.className='launch-commit';
     commit.append(action.querySelector('.launch-state'),action.querySelector('.launch-button'));
     action.prepend(commit);
+    if(!r1&&state.game==='northstar'&&state.region==='cn'){
+      const directRow=document.createElement('div');
+      directRow.className='direct-connect-strip'+(state.cnDirectConnect?' is-on':'');
+      directRow.innerHTML=`<div><strong>直连服务器</strong><small>开启后点击下方按钮进入直连选服页</small></div>${toggle(state.cnDirectConnect,'direct-connect-toggle','直连服务器')}`;
+      overview.append(directRow);
+      if(state.cnDirectConnect&&!state.busy){
+        const btnEl=action.querySelector('.launch-button');
+        if(btnEl)btnEl.innerHTML=I('server')+'<span class="launch-button-label">选择服务器</span>'+I('arrow');
+      }
+    }
     stage.querySelector('.launch-secondary')?.remove();
     content.querySelector('.home-v2').classList.add('home-editorial');
     content.querySelector('.page-heading').classList.add('home-editorial-heading');
@@ -173,6 +183,46 @@
     html body .home-launch-editorial.play-stage .launch-label { margin:0 0 20px!important; min-height:14px; font-size:11px!important; }
     html body .home-launch-editorial.play-stage .region-choice { display:grid; grid-template-columns:1fr; gap:10px!important; width:100%; }
     html body .home-launch-editorial.play-stage .region-option { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:center; align-items:center; justify-content:initial; min-height:68px; padding:16px 20px!important; border-radius:var(--tfx-radius-control)!important; text-align:left; }
+    @keyframes tfx-spin { to { transform:rotate(360deg); } }
+    html body .direct-connect-strip { display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:12px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--tfx-radius-control)!important; background:color-mix(in srgb,var(--surface) 52%,transparent); transition:border-color 180ms cubic-bezier(.2,.8,.2,1), background-color 180ms cubic-bezier(.2,.8,.2,1), transform 180ms cubic-bezier(.2,.8,.2,1), box-shadow 180ms cubic-bezier(.2,.8,.2,1); }
+    html body .direct-connect-strip:hover { border-color:color-mix(in srgb,var(--accent) 42%,var(--line)); background:color-mix(in srgb,var(--surface) 74%,transparent); transform:translateY(-1px); }
+    html body .direct-connect-strip.is-on { border-color:color-mix(in srgb,var(--accent) 55%,var(--line)); background:color-mix(in srgb,var(--accent) 6%,var(--surface)); }
+    html body .direct-connect-strip strong { display:block; font-size:13px; font-weight:600; color:var(--text); }
+    html body .direct-connect-strip small { display:block; margin-top:2px; font-size:11px; color:var(--faint); }
+    html body .direct-editorial { grid-column:1/-1; width:100%; min-width:0; display:flex; flex-direction:column; gap:18px; }
+    html body .direct-editorial .direct-head { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; padding-bottom:18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+    html body .direct-editorial .toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:0; }
+    html body .direct-editorial .toolbar .search { flex:1; max-width:420px; border-radius:var(--tfx-radius-control)!important; transition:border-color 180ms ease, box-shadow 180ms ease; }
+    html body .direct-editorial .toolbar .search:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent); }
+    html body .direct-editorial .panel { border-radius:var(--tfx-radius-well)!important; }
+    html body .direct-editorial .btn { border-radius:var(--tfx-radius-control)!important; transition:transform 150ms cubic-bezier(.2,.8,.2,1), box-shadow 180ms ease, background-color 160ms ease, border-color 160ms ease; }
+    html body .direct-editorial .btn:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 16%,transparent); }
+    html body .direct-editorial .btn:active:not(:disabled) { transform:translateY(0) scale(.97); }
+    html body .direct-editorial .btn.is-pinging .icon { animation:tfx-spin .9s linear infinite; }
+    html body .direct-editorial .direct-kicker { display:block; font-size:10px; letter-spacing:2.2px; color:var(--muted); margin-bottom:6px; }
+    html body .direct-editorial .direct-head h1 { margin:0; font-size:30px; letter-spacing:-1px; }
+    html body .direct-editorial .direct-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    html body .direct-editorial .direct-table { width:100%; border-collapse:collapse; }
+    html body .direct-editorial .direct-table th { font-weight:500; color:var(--faint); font-size:12px; text-align:left; padding:4px 14px 12px; border-bottom:1px solid var(--line); }
+    html body .direct-editorial .direct-table td { padding:14px; border-bottom:1px solid var(--line); font-size:13px; vertical-align:middle; transition:background-color 160ms ease; }
+    html body .direct-editorial .direct-table tbody tr { transition:background-color 160ms ease; }
+    html body .direct-editorial .direct-table tbody tr:last-child td { border-bottom:0; }
+    html body .direct-editorial .direct-table tbody tr:hover td { background:color-mix(in srgb,var(--accent) 5%,var(--raised)); }
+    html body .direct-editorial .direct-table tbody tr td:first-child { border-radius:var(--tfx-radius-control) 0 0 var(--tfx-radius-control); }
+    html body .direct-editorial .direct-table tbody tr td:last-child { border-radius:0 var(--tfx-radius-control) var(--tfx-radius-control) 0; }
+    html body .direct-editorial .direct-table tbody tr:hover .direct-mode { border-color:color-mix(in srgb,var(--accent) 36%,var(--line)); }
+    html body .direct-editorial .direct-mode { display:inline-flex; align-items:center; padding:4px 10px; border-radius:var(--tfx-radius-control)!important; font-size:12px; font-weight:500; background:color-mix(in srgb,var(--surface) 70%,transparent); border:1px solid var(--line); color:var(--text); transition:border-color 160ms ease, background-color 160ms ease; }
+    html body .direct-editorial .direct-players { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:var(--tfx-radius-control)!important; font-size:12px; font-weight:600; background:var(--raised); color:var(--muted); border:1px solid var(--line); }
+    html body .direct-editorial .direct-players.active { color:var(--green); background:var(--green-bg); border-color:color-mix(in srgb,var(--green) 24%,transparent); }
+    html body .direct-editorial .direct-players.full { color:var(--warning); background:color-mix(in srgb,var(--warning) 14%,transparent); border-color:color-mix(in srgb,var(--warning) 26%,transparent); }
+    html body .direct-editorial .direct-players.unknown { color:var(--faint); background:transparent; border-color:var(--line); font-weight:500; }
+    html body .direct-editorial .direct-ping { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:var(--tfx-radius-control)!important; font-size:12px; font-weight:600; background:var(--raised); color:var(--muted); border:1px solid transparent; transition:background-color 180ms ease, color 180ms ease; }
+    html body .direct-editorial .direct-ping::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; opacity:.85; }
+    html body .direct-editorial .direct-ping.good { color:var(--green); background:var(--green-bg); border-color:color-mix(in srgb,var(--green) 24%,transparent); }
+    html body .direct-editorial .direct-ping.mid { color:var(--warning); background:color-mix(in srgb,var(--warning) 14%,transparent); border-color:color-mix(in srgb,var(--warning) 26%,transparent); }
+    html body .direct-editorial .direct-ping.bad { color:var(--danger); background:color-mix(in srgb,var(--danger) 12%,transparent); border-color:color-mix(in srgb,var(--danger) 24%,transparent); }
+    html body .direct-editorial .direct-row-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+    html body .direct-editorial .icon-button { border-radius:var(--tfx-radius-control)!important; }
     html body .home-launch-editorial.play-stage .region-option strong { font-size:17px!important; letter-spacing:-.3px; }
     html body .home-launch-editorial.play-stage .region-option small { margin:0 18px 0 12px; font-size:10px!important; text-align:right; }
     html body .home-launch-editorial.play-stage .region-option.active:after { top:50%; right:16px; transform:translateY(-50%); }
@@ -620,7 +670,7 @@
   let prefs = fold.loadSettings().data || {}, selection = null, operation = false;
   let client = {}, official = null, account = {}, protection = null, gameReady = false;
   let titanfall1={installed:false,gameInstalled:false},r1StatusTask=null;
-  try{state.title=localStorage.getItem('tfx-title')==='tf1'?'tf1':'tf2';state.r1Mode=localStorage.getItem('tfx-r1-mode')==='steam'?'steam':'delta';}catch{state.title='tf2';state.r1Mode='delta';}
+  try{const savedR1=localStorage.getItem('tfx-r1-mode');state.title=localStorage.getItem('tfx-title')==='tf1'?'tf1':'tf2';state.r1Mode=(savedR1==='ea'||savedR1==='steam')?'ea':'delta';}catch{state.title='tf2';state.r1Mode='delta';}
   frameStyle.textContent+='html body .title-choice{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:var(--tfx-radius-well)!important}html body .title-choice button{padding:7px 13px;min-height:32px;white-space:nowrap;font-size:12px!important}html body .r1-install-note{color:var(--muted);line-height:1.8;margin:6px 0 12px;font-size:12px!important}html body .titanfall-one .launch-identity{justify-content:flex-start}';
   let icepickPath='',versions = {}, library = null, diagnostics = null, loadingCatalog = null;
   let eaTask='',eaMessage='',eaError=false,accountCheckedAt='';
@@ -723,6 +773,8 @@
     state.gamePath = prefs.gamepath || '';
     state.nsPaths = {cn:prefs.chinaInstallTarget || prefs.gamepath || '',global:prefs.globalGamepath || ''};
     state.eaEnabled = prefs.eaEmulator === true;
+    state.cnDirectConnect = prefs.cnDirectConnect === true;
+    state.directServers = Array.isArray(prefs.directConnectServers) ? prefs.directConnectServers : [];
     state.independent = prefs.independentServerMods === true;
     state.autoUpdate = prefs.nsupdate !== false;
     state.nsArgs = prefs.nsargs || '';
@@ -885,7 +937,7 @@
     if(state.title!=='tf1'&&state.page==='mods'&&state.modTab==='icepick'){const path=document.querySelector('.path-strip .path');if(path)path.textContent=icepickPath||'—';}
     const status = document.querySelector('.launch-state>span');
     if(status) status.textContent = state.title==='tf1'
-      ? state.r1Mode==='steam'?'通过 Steam 启动原版游戏':!titanfall1.gameInstalled?'请先选择泰坦陨落 1 游戏目录':titanfall1.installed?'Delta '+titanfall1.version:'尚未安装 Delta 核心'
+      ? state.r1Mode==='ea'?(titanfall1.gameInstalled?'通过 EA 启动原版游戏':'未检测到目录，点击启动可手动绑定'):!titanfall1.gameInstalled?'请先选择泰坦陨落 1 游戏目录':titanfall1.installed?'Delta '+titanfall1.version:'尚未安装 Delta 核心'
       : state.game==='northstar'
       ? selected?.installed ? '客户端已就绪  /  '+(selected.version || versions.ns || '—') : selected?.error || '尚未安装此区域客户端'
       : gameReady ? (state.vanilla==='mods'&&!official?.installed?'需要安装国际版框架':'游戏已就绪') : '尚未选择游戏目录';
@@ -908,8 +960,8 @@
     if(launchButton) launchButton.disabled=operation||state.busy||modePending||modRequests.size>0||(state.title==='tf1'&&deltaViews.busy);
     for(const button of document.querySelectorAll('[data-action^="game-"],[data-action^="region-"],[data-action^="vanilla-"],[data-action^="title-"],[data-action^="r1mode-"]')) button.disabled=operation||state.busy||modePending||modRequests.size>0||deltaViews.busy;
     if(state.title==='tf1'){
-      const checks=document.querySelectorAll('.launch-checklist li');[titanfall1.gameInstalled,state.r1Mode==='steam'||titanfall1.installed,state.launchProgress===100].forEach((value,i)=>checks[i]?.classList.toggle('is-checked',!!value));
-      const coreCheck=document.querySelector('.launch-checklist li:nth-child(2) span');if(coreCheck&&state.r1Mode==='steam')coreCheck.textContent='Steam 客户端';
+      const checks=document.querySelectorAll('.launch-checklist li');[titanfall1.gameInstalled,state.r1Mode==='ea'||titanfall1.installed,state.launchProgress===100].forEach((value,i)=>checks[i]?.classList.toggle('is-checked',!!value));
+      const coreCheck=document.querySelector('.launch-checklist li:nth-child(2) span');if(coreCheck&&state.r1Mode==='ea')coreCheck.textContent='EA 原版游戏';
     }
     for(const button of document.querySelectorAll('[data-action^="modtoggle-"]')){
       const mod=state.mods.find(m=>m.id===button.dataset.action.slice(10));
@@ -1162,7 +1214,100 @@
       current.querySelector(selector).replaceWith(next.querySelector(selector));
     }
   }
-  function renderView(animatePage=false){const main=document.getElementById('main');if(!main)return uiRender(animatePage);const html=({home:homePage,servers:serversPage,mods:modsPage,installer:installerPage,account:accountPage,settings:settingsPage}[state.page])();if(!animatePage&&main._tfxHTML===html){renderShell();return;}if(!animatePage&&state.page==='settings'&&main._tfxPage==='settings'&&patchSettingsSection(main,html))return;main._tfxHTML=html;const collectionBefore=collectionSnapshot(main);const saved=animatePage||main._tfxPage!==state.page?null:captureLocalViewState();renderShell();clearPageEnter(main);const tracks=retainTracks(main);disposeHoverTracks(main);main._tfxPage=state.page;const previousButtons=new Map([...main.querySelectorAll('button.toggle')].map(button=>[button.dataset.action,button]));const previousToggles=new Map([...previousButtons].map(([key,button])=>[key,Number(button.dataset.toggleProgress)]));replaceViewContent(main,html);restoreTracks(main,tracks);main.querySelectorAll('button.toggle').forEach(fresh=>{const old=previousButtons.get(fresh.dataset.action);if(!old)return;old.className=fresh.className;old.disabled=fresh.disabled;for(const name of ['aria-checked','aria-label','title']){if(fresh.hasAttribute(name))old.setAttribute(name,fresh.getAttribute(name));else old.removeAttribute(name);}fresh.replaceWith(old);});syncToggleVisuals(main,previousToggles);bindPolishedState(main);if(animatePage&&!motionReduced()){void main.offsetWidth;const onEnd=e=>{if(e.target!==main||e.animationName!=='tfx-page-enter')return;clearPageEnter(main);};main._pageEnterHandler=onEnd;main.addEventListener('animationend',onEnd);main.classList.add('page-enter');main._pageEnterTimer=window.setTimeout(()=>clearPageEnter(main),340);}document.title=`TFX Launcher - ${tr(state.page)}`;bindHoverTracks();if(document.fonts?.ready)document.fonts.ready.then(refreshHoverTracks);bindLocalInputs();restoreLocalViewState(saved);animateCollection(main,collectionBefore);requestAnimationFrame(()=>{refreshHoverTracks();});}
+  let builtinDirectServers = [];
+  let builtinDirectLoaded = false;
+  async function loadBuiltinDirectServers(force = false) {
+    if (builtinDirectLoaded && !force) return builtinDirectServers;
+    try {
+      const res = ok(await call('direct-servers-list'));
+      if (Array.isArray(res?.servers)) {
+        builtinDirectServers = res.servers;
+        builtinDirectLoaded = true;
+        for (const s of res.servers) {
+          if (s.players && typeof s.players.current === 'number') {
+            directState.players[s.id] = s.players;
+          }
+        }
+      }
+    } catch {}
+    return builtinDirectServers;
+  }
+  const directState = { pings: {}, players: {}, pinging: false, query: '', checkedAt: null };
+  function allDirectServers() {
+    const custom = (state.directServers || []).map((s, idx) => ({
+      id: s.id || `custom-${idx}`,
+      name: String(s.name || '自定义服务器'),
+      address: String(s.address || '').trim(),
+      pingKey: String(s.address || '').trim(),
+      mode: String(s.mode || s.note || '未知'),
+      builtin: false,
+      live: false,
+    })).filter(s => s.address);
+    const builtin = (builtinDirectServers || []).map((s, idx) => ({
+      id: s.id || `builtin-${idx}`,
+      name: String(s.name || '国服节点'),
+      address: '',
+      pingKey: String(s.id || `builtin-${idx}`),
+      mode: String(s.mode || '未知'),
+      builtin: true,
+      live: Boolean(s.live),
+    }));
+    return [...builtin, ...custom];
+  }
+  async function pingDirectServers(targetsOverride) {
+    if (directState.pinging) return;
+    directState.pinging = true;
+    render();
+    try {
+      if (!targetsOverride) await loadBuiltinDirectServers(true);
+      const list = targetsOverride || allDirectServers().filter(s => !s.live).map(s => s.pingKey);
+      if (list.length) {
+        const res = ok(await call('direct-servers-ping', { targets: list }));
+        if (res?.results) {
+          directState.pings = { ...directState.pings, ...res.results };
+          if (res.players) {
+            for (const [k, v] of Object.entries(res.players)) {
+              if (v) directState.players[k] = v;
+            }
+          }
+          directState.checkedAt = res.checkedAt || Date.now();
+        }
+      } else {
+        directState.checkedAt = Date.now();
+      }
+    } finally {
+      directState.pinging = false;
+      render();
+    }
+  }
+  function directPage() {
+    const list = allDirectServers();
+    const q = directState.query.trim().toLowerCase();
+    const filtered = q ? list.filter(s => `${s.name} ${s.mode}`.toLowerCase().includes(q)) : list;
+    const playersBadge = (key) => {
+      if (directState.pinging && !(key in directState.players)) return `<span class="direct-players unknown">查询中…</span>`;
+      const p = directState.players[key];
+      if (!p || typeof p.current !== 'number' || typeof p.max !== 'number') return `<span class="direct-players unknown">未知</span>`;
+      const cls = p.current >= p.max ? 'full' : p.current > 0 ? 'active' : '';
+      return `<span class="direct-players ${cls}">${p.current} / ${p.max}</span>`;
+    };
+    const pingBadge = (srv) => {
+      if (srv.live) return `<span class="direct-ping good">主服在线</span>`;
+      const key = srv.pingKey;
+      if (directState.pinging && !(key in directState.pings)) return `<span class="direct-ping">测速中…</span>`;
+      if (!(key in directState.pings)) return `<span class="direct-ping">未测速</span>`;
+      const ms = directState.pings[key];
+      if (ms == null) return `<span class="direct-ping bad">超时</span>`;
+      const cls = ms < 60 ? 'good' : ms < 140 ? 'mid' : 'bad';
+      return `<span class="direct-ping ${cls}">${ms} ms</span>`;
+    };
+    const checkedLabel = directState.checkedAt ? new Date(directState.checkedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '尚未刷新';
+    const rowsHtml = filtered.length
+      ? `<table class="direct-table"><thead><tr><th style="width:36%">服务器名称</th><th style="width:18%">游戏模式</th><th style="width:14%">在线人数</th><th style="width:12%">状态 / 延迟</th><th style="width:20%;text-align:right">操作</th></tr></thead><tbody>${filtered.map(s => `<tr><td><strong>${esc(s.name)}</strong></td><td><span class="direct-mode">${esc(s.mode)}</span></td><td>${playersBadge(s.pingKey)}</td><td>${pingBadge(s)}</td><td><div class="direct-row-actions"><button class="btn primary small" data-action="direct-join-${esc(s.id)}" ${state.busy ? 'disabled' : ''}>${I('play')} 一键直连</button>${s.builtin ? '' : `<button class="icon-button" data-action="direct-remove-${esc(s.id)}" aria-label="删除服务器" title="删除">${I('close')}</button>`}</div></td></tr>`).join('')}</tbody></table>`
+      : `<div class="empty">${I('server')}<strong>${list.length ? '没有匹配的直连服务器' : '尚未添加直连服务器'}</strong><p>${list.length ? '尝试清空搜索关键词' : '点击右上角「添加服务器」输入服主提供的直连地址，即可一键测延迟并直接进服。'}</p>${list.length ? '' : `<div style="margin-top:14px">${btn('添加直连服务器', 'direct-add-open', 'upload', 'primary')}</div>`}</div>`;
+    return `<div class="direct-editorial"><div class="direct-head"><div><span class="direct-kicker">TFX / NORTHSTAR CN DIRECT CONNECT</span><h1>直连服务器</h1></div><div class="direct-actions">${btn('返回首页', 'home', 'arrow', 'ghost')}<button class="btn${directState.pinging ? ' is-pinging' : ''}" data-action="direct-ping-all" ${directState.pinging || !list.length ? 'disabled' : ''}>${I('refresh')} ${directState.pinging ? '刷新中…' : '刷新人数与延迟'}</button>${btn('添加服务器', 'direct-add-open', 'upload', 'primary')}</div></div><div class="toolbar"><label class="search">${I('search')}<input id="direct-search" placeholder="搜索服务器名称或模式…" value="${esc(directState.query)}"></label><span class="count-label">${filtered.length} 个节点 · 最近刷新：${checkedLabel}</span></div><section class="panel" style="padding:14px 18px">${rowsHtml}</section></div>`;
+  }
+  function renderView(animatePage=false){const main=document.getElementById('main');if(!main)return uiRender(animatePage);const html=({home:homePage,servers:serversPage,direct:directPage,mods:modsPage,installer:installerPage,account:accountPage,settings:settingsPage}[state.page])();if(!animatePage&&main._tfxHTML===html){renderShell();return;}if(!animatePage&&state.page==='settings'&&main._tfxPage==='settings'&&patchSettingsSection(main,html))return;main._tfxHTML=html;const collectionBefore=collectionSnapshot(main);const saved=animatePage||main._tfxPage!==state.page?null:captureLocalViewState();renderShell();clearPageEnter(main);const tracks=retainTracks(main);disposeHoverTracks(main);main._tfxPage=state.page;const previousButtons=new Map([...main.querySelectorAll('button.toggle')].map(button=>[button.dataset.action,button]));const previousToggles=new Map([...previousButtons].map(([key,button])=>[key,Number(button.dataset.toggleProgress)]));replaceViewContent(main,html);restoreTracks(main,tracks);main.querySelectorAll('button.toggle').forEach(fresh=>{const old=previousButtons.get(fresh.dataset.action);if(!old)return;old.className=fresh.className;old.disabled=fresh.disabled;for(const name of ['aria-checked','aria-label','title']){if(fresh.hasAttribute(name))old.setAttribute(name,fresh.getAttribute(name));else old.removeAttribute(name);}fresh.replaceWith(old);});syncToggleVisuals(main,previousToggles);bindPolishedState(main);if(animatePage&&!motionReduced()){void main.offsetWidth;const onEnd=e=>{if(e.target!==main||e.animationName!=='tfx-page-enter')return;clearPageEnter(main);};main._pageEnterHandler=onEnd;main.addEventListener('animationend',onEnd);main.classList.add('page-enter');main._pageEnterTimer=window.setTimeout(()=>clearPageEnter(main),340);}document.title=`TFX Launcher - ${tr(state.page)}`;bindHoverTracks();if(document.fonts?.ready)document.fonts.ready.then(refreshHoverTracks);bindLocalInputs();restoreLocalViewState(saved);animateCollection(main,collectionBefore);requestAnimationFrame(()=>{refreshHoverTracks();});}
   function patchSettingsSection(main,html){
     const menu=main.querySelector('.settings-menu'),card=main.querySelector('.settings-card');
     if(!menu||!card||card.dataset.settingsView===state.settingsView)return false;
@@ -1304,7 +1449,7 @@
   async function selectMode(action) {
     if(state.busy||modRequests.size)return;
     const key=action.startsWith('game-')?'game':action.startsWith('region-')?'region':'vanilla';
-    const prevRoot=root(), prevIndependent=state.independent;
+    const prevRoot=root(), prevIndependent=state.independent, prevServer=prefs.modProfileServer;
     state[key]=action.slice(key.length+1);state.launchProgress=0;state.launchStep='';
     modeDesired={northstarRegion:state.region,modProfileServer:state.game==='vanilla'?'official':state.region,vanillaModsEnabled:state.vanilla==='mods'};
     modePending=true;
@@ -1317,7 +1462,7 @@
       } finally {
         modePending=false;modeTask=null;settingsToState();
         const nextRoot=root();
-        const needMods=prevRoot!==nextRoot||prevIndependent||state.independent;
+        const needMods=prevRoot!==nextRoot||prevServer!==prefs.modProfileServer||prevIndependent||state.independent;
         const needClients=!client.cn||!client.global||!official||prevRoot!==nextRoot;
         render();
         if(needMods)ipc.send('gui-getmods');
@@ -1352,19 +1497,29 @@
   launch=async function(){
     if(state.busy||operation||modePending||modRequests.size||deltaViews.busy)return;
     if(state.title==='tf1')return runTitanfall1(true);
+    if(state.game==='northstar'&&state.region==='cn'&&state.cnDirectConnect){
+      navigate('direct',true);
+      await loadBuiltinDirectServers();
+      render();
+      if(allDirectServers().length&&!directState.checkedAt)pingDirectServers().catch(report);
+      return;
+    }
     await exclusive(async()=>{
       let dispatched=false;
-      state.busy=true;state.launchProgress=0;state.launchStep='正在启动';
+      const needsInstall=(state.game==='northstar'&&!state.ns[state.region])||(state.game==='vanilla'&&state.vanilla==='mods'&&!official?.installed);
+      state.busy=true;state.launchProgress=0;state.launchStep=needsInstall?'正在下载安装客户端':'正在启动';
       // Paint before the first IPC await, bypassing the switch-animation render delay.
       renderView();paintData();
       try{
-        if(!client[state.region] || !official)await clients();
+        await clients();
+        const latestNeedsInstall=(state.game==='northstar'&&!state.ns[state.region])||(state.game==='vanilla'&&state.vanilla==='mods'&&!official?.installed);
         if(!root()){ipc.send(state.region==='global'&&state.game==='northstar'?'setglobalpath':'setpath');return;}
-        if(state.game==='northstar'&&!state.ns[state.region]){await installClient();return;}
-        if(state.game==='vanilla'&&state.vanilla==='mods'&&!official?.installed){ok(await call('vanilla-client-install',{}));await clients();return;}
+        if(state.game==='northstar'&&!state.ns[state.region]){state.launchStep='正在下载安装客户端';paintData();await installClient();return;}
+        if(state.game==='vanilla'&&state.vanilla==='mods'&&!official?.installed){state.launchStep='正在下载安装官服模组组件';paintData();ok(await call('vanilla-client-install',{}));await clients();return;}
+        if(latestNeedsInstall)return;
         ipc.send(state.game==='northstar'?'launch-ns':'launch-vanilla');dispatched=true;
-      }catch(error){state.launchStep=error.message||'启动失败';throw error;}
-      finally{if(!dispatched){state.busy=false;if(state.launchStep==='正在启动')state.launchStep='待命';paintData();}}
+      }catch(error){state.launchStep=error.message||(needsInstall?'客户端下载安装失败':'启动失败');throw error;}
+      finally{if(!dispatched){state.busy=false;if(state.launchStep==='正在启动'||state.launchStep==='正在下载安装客户端'||state.launchStep==='正在下载安装官服模组组件')state.launchStep='待命';paintData();}}
     });
   };
   async function installClient(){
@@ -1376,9 +1531,9 @@
     if(r){toast('客户端安装完成');await clients();}
   }
   saveSettings=async function(){
-    const patch={prototypeTheme:state.theme,uiLanguage:nativeLanguages[state.language],independentServerMods:state.independent,nsupdate:state.autoUpdate,nsargs:state.nsArgs};
+    const patch={prototypeTheme:state.theme,uiLanguage:nativeLanguages[state.language],independentServerMods:state.independent,nsupdate:state.autoUpdate,nsargs:state.nsArgs,...(state.gamePath&&state.gamePath!==(prefs.gamepath||'')?{gamepath:state.gamePath}:{})};
     if(protection && protection.enabled!==state.protection)ok(await call('dds-protection-set',{enabled:state.protection}));
-    if(await save(patch)){state.dirty=false;state.savedSettings={...state.savedSettings,...Object.fromEntries(['theme','language','protection','independent','autoUpdate','nsArgs','gamePath'].map(k=>[k,state[k]]))};render();toast('设置已保存');}
+    if(await save(patch)){state.dirty=false;state.savedSettings={...state.savedSettings,...Object.fromEntries(['theme','language','protection','independent','autoUpdate','nsArgs','gamePath'].map(k=>[k,state[k]]))};render();ipc.send('gui-getmods');toast('设置已保存');}
   };
   handleFiles=files=>{if(files?.length)exclusive(()=>inspect('skin-import-inspect',{path:fold.getDroppedFilePath(files[0]),name:files[0].name}));};
   const deltaViews=window.createDeltaViews({state,call,ok,render:()=>render(),navigate:(...args)=>navigate(...args),report,toast,updateSwitch,protectMotion,esc,I,btn,toggle,heading,refreshStatus:()=>r1Status(),importFeedback});
@@ -1400,7 +1555,7 @@
   async function runTitanfall1(start){return exclusive(async()=>{
     state.busy=true;state.launchProgress=0;state.launchStep=start?'正在启动':'正在检查 Delta 版本';renderView();paintData();
     try{
-      if(start&&state.r1Mode==='steam'){ok(await call('r1delta-launch-steam'));state.launchStep='已向 Steam 发送启动请求';state.launchProgress=100;return;}
+      if(start&&state.r1Mode==='ea'){const res=ok(await call('r1delta-launch-ea'));if(res?.status)titanfall1=res.status;if(res?.cancelled){state.launchStep='已取消';state.launchProgress=0;return;}state.launchStep='已启动 EA 泰坦陨落 1';state.launchProgress=100;return;}
       titanfall1=ok(await call('r1delta-status'));
       if(!start||!titanfall1.installed||!titanfall1.gameInstalled){const result=ok(await call('r1delta-install'));if(!result){state.launchStep='已取消';state.launchProgress=0;return;}titanfall1=result;}
       if(start){state.launchProgress=0;state.launchStep='正在启动 Delta';paintData();ok(await call('r1delta-launch'));}else{state.launchStep='Delta 核心已就绪';state.launchProgress=100;}
@@ -1426,7 +1581,7 @@
     if(action.startsWith('title-')||action.startsWith('r1mode-')){
       if(state.busy||modePending||modRequests.size||deltaViews?.busy)return;
       if(action.startsWith('title-')){const next=action.slice(6);if(!['tf1','tf2'].includes(next))return;state.title=next;try{localStorage.setItem('tfx-title',next);}catch{}}
-      else{const next=action.slice(7);if(!['steam','delta'].includes(next))return;state.r1Mode=next;try{localStorage.setItem('tfx-r1-mode',next);}catch{}}
+      else{const next=action.slice(7);if(!['ea','delta'].includes(next))return;state.r1Mode=next;try{localStorage.setItem('tfx-r1-mode',next);}catch{}}
       state.launchProgress=0;state.launchStep='等待启动';renderView();paintData();protectMotion();if(state.title==='tf1'){await r1Status();if(state.page==='servers')await deltaViews.refreshServers();else if(['mods','installer'].includes(state.page))await deltaViews.refresh();}else if(state.page==='servers')return serverList();return;
     }
     if(state.title==='tf1'&&state.page==='home'){
@@ -1455,6 +1610,49 @@
       Object.assign(state,{serverRegion:region,serverQuery:'',serverMode:'all',serverMap:'all',serverFilter:'all',selectedServer:null,serverDetailOpen:false});
       return serverList();
     }
+    if(action.startsWith('direct-join-')){
+      const id=action.slice(12);
+      const srv=allDirectServers().find(s=>s.id===id);
+      if(!srv)return;
+      return exclusive(async()=>{
+        let dispatched=false;
+        state.busy=true;state.launchProgress=0;state.launchStep='正在直连 '+srv.name;
+        renderView();paintData();
+        try{
+          await clients();
+          if(!root()){ipc.send('setpath');return;}
+          if(!state.ns.cn){state.launchStep='正在下载安装客户端';paintData();await installClient();return;}
+          ok(await call('launch-direct',srv.builtin?{id:srv.id}:{address:srv.address}));
+          dispatched=true;
+          toast(`正在直连 ${srv.name}`);
+        }catch(error){state.launchStep=error.message||'直连启动失败';throw error;}
+        finally{if(!dispatched){state.busy=false;paintData();}}
+      });
+    }
+    if(action.startsWith('direct-remove-')){
+      const id=action.slice(14);
+      const next=(state.directServers||[]).filter((s,idx)=>(s.id||`custom-${idx}`)!==id);
+      return exclusive(async()=>{await save({directConnectServers:next});settingsToState();toast('已删除直连服务器');});
+    }
+    if(action==='direct-connect-toggle'){
+      const next=!state.cnDirectConnect;state.cnDirectConnect=next;protectMotion();updateSwitch(action,next);
+      return exclusive(async()=>{await save({cnDirectConnect:next});settingsToState();});
+    }
+    if(action==='direct-ping-all')return pingDirectServers().catch(report);
+    if(action==='direct-add-open'){
+      showModal('添加直连服务器',`<div class="settings-form"><div class="form-field"><label for="direct-name">服务器名称</label><input id="direct-name" placeholder="例如：小图铁对铁 · XX社区"></div><div class="form-field"><label for="direct-addr">直连地址（IP:端口，不会公开展示）</label><input id="direct-addr" placeholder="例如：123.45.67.89:37015"></div><div class="form-field"><label for="direct-note">游戏模式（选填）</label><input id="direct-note" placeholder="例如：铁驭对铁驭 / 泰坦争斗 / 边境防御"></div></div>`,`${btn('取消','close-modal')}${btn('确认添加','direct-add-confirm','check','primary')}`);
+      return;
+    }
+    if(action==='direct-add-confirm'){
+      const name=(document.getElementById('direct-name')?.value||'').trim();
+      const address=(document.getElementById('direct-addr')?.value||'').trim();
+      const mode=(document.getElementById('direct-note')?.value||'').trim();
+      if(!address||!/^[A-Za-z0-9.:\-\[\]]+$/.test(address)){toast('请输入有效的 IP:端口 地址');return;}
+      const entry={id:'c-'+Date.now(),name:name||'自定义服务器',address,mode:mode||'未知'};
+      const next=[...(state.directServers||[]),entry];
+      modal.close();
+      return exclusive(async()=>{await save({directConnectServers:next});settingsToState();toast('已添加直连服务器');pingDirectServers([address]).catch(()=>{});});
+    }
     if(action.startsWith('favorite-')){uiPerform(action);await save({prototypeFavorites:servers.filter(s=>state.favorites.includes(s.id)).map(s=>s.key)});return;}
     if(action.startsWith('modtab-')){uiPerform(action);return state.modTab==='arsenal'?weaponList():state.modTab==='browse'||state.modTab==='discover'?catalogList():icepick();}
     if(action.startsWith('sort-')){uiPerform(action);return save({modSort:state.modSort});}
@@ -1465,7 +1663,9 @@
     if(action.startsWith('format-')){state.format=action.slice(7);state.file=null;selection=null;await call('skin-import-clear');render();return;}
     if(action.startsWith('sample-')||action.startsWith('folder-'))return exclusive(()=>inspect('skin-import-select',{kind:action.startsWith('folder-')?'folder':'file'}));
     switch(action){
-      case 'directory':case 'game-directory':case 'install-target':ipc.send(action==='directory'&&state.game==='northstar'&&state.region==='global'?'setglobalpath':'setpath');return;
+      case 'directory':case 'game-directory':case 'install-target':
+        if(state.title==='tf1'&&(action==='directory'||action==='game-directory'))return exclusive(async()=>{const res=ok(await call('r1delta-select'));if(res&&!res.cancelled)titanfall1=res;render();});
+        ipc.send(action==='directory'&&state.game==='northstar'&&state.region==='global'?'setglobalpath':'setpath');return;
       case 'global-directory':ipc.send('setglobalpath');return;
       case 'open-folder':return fold.openPath(root()||'');
       case 'install-client':case 'confirm-client-install':return exclusive(state.game==='vanilla'?async()=>{ok(await call('vanilla-client-install',{}));await clients();}:installClient);
@@ -1541,9 +1741,17 @@
   perform=action=>Promise.resolve(dispatch(action)).catch(report);
   // Capture switches before the prototype's optimistic demo handler changes state.
   document.addEventListener('click',event=>{const button=event.target.closest('button.toggle');if(!button)return;event.stopImmediatePropagation();event.preventDefault();if(!button.disabled&&!operation&&!state.busy)perform(button.dataset.action);},true);
+  document.addEventListener('input',event=>{
+    if(event.target?.id!=='direct-search')return;
+    const cursor=event.target.selectionStart;
+    directState.query=event.target.value;
+    renderView();
+    const input=document.getElementById('direct-search');
+    if(input){input.focus({preventScroll:true});if(cursor!=null)input.setSelectionRange(cursor,cursor);}
+  });
   ipc.on('mods',(_event,value)=>modData(value));
   ipc.on('changed-settings',(_event,value)=>{prefs={...prefs,...value};if(!state.dirty)settingsToState();render();});
-  for(const event of ['newpath','globalpath-selected','gamepath-status','globalpath-status'])ipc.on(event,()=>{prefs=fold.loadSettings().data;settingsToState();selection=null;state.file=null;clients().catch(report);});
+  for(const event of ['newpath','globalpath-selected','gamepath-status','globalpath-status'])ipc.on(event,()=>{prefs=fold.loadSettings().data;settingsToState();selection=null;state.file=null;render();ipc.send('gui-getmods');clients().catch(report);});
   ipc.on('version',(_event,value)=>{versions=value;paintData();});
   ipc.on('launcher-update-progress',(_event,value)=>{
     const status=document.getElementById('settings-update-status');
@@ -1601,10 +1809,27 @@
   document.addEventListener('pointermove',event=>{if(moving?.ready&&event.pointerId===moving.id)call('window-move-update',{x:event.screenX,y:event.screenY}).catch(finishMove);});
   for(const event of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(event,finishMove);
   window.addEventListener('blur',finishMove);
+  let focusCheckAt=0;
+  window.addEventListener('focus',()=>{const now=Date.now();if(state.busy||operation||state.title==='tf1'||now-focusCheckAt<1500)return;focusCheckAt=now;clients().catch(()=>{});});
   document.addEventListener('dblclick',event=>{if(dragTarget(event.target)){finishMove();call('window-toggle-maximize').catch(report);}});
   ipc.on('skin-resource-progress',(_event,value)=>{
     const body=document.querySelector('#modal-content .log');if(body)body.textContent=[value.message||value.phase,Number.isFinite(value.percent)?value.percent+'%':'',...(value.qrLines||[])].filter(Boolean).join('\n');
     if(importFeedback.state.game==='tf2'&&importFeedback.state.stage==='installing')importFeedback.set({detail:'正在准备安装',percent:Number.isFinite(value.percent)&&!value.estimate?Math.min(99,Math.max(0,Math.round(value.percent))):null});
+  });
+  ipc.on('tfx-drag-state',(_event,value)=>{
+    const dz=document.getElementById('dropzone');
+    const r1dz=document.getElementById('r1-dropzone');
+    if(value?.state==='enter'){dz?.classList.add('dragover');r1dz?.classList.add('dragover');return;}
+    if(value?.state==='leave'){dz?.classList.remove('dragover');r1dz?.classList.remove('dragover');return;}
+    if(value?.state==='drop'){
+      dz?.classList.remove('dragover');r1dz?.classList.remove('dragover');
+      const paths=Array.isArray(value.paths)?value.paths.filter(Boolean):[];
+      if(!paths.length||state.title!=='tf2')return;
+      const first=String(paths[0]);
+      const name=first.split(/[\\/]/).pop()||first;
+      if(state.page!=='installer')navigate('installer',true);
+      exclusive(()=>inspect('skin-import-inspect',{path:first,name}));
+    }
   });
   state.mods=[];state.history=[];state.file=null;state.loggedIn=false;state.busy=false;state.launchProgress=0;state.launchStep='等待启动';state.ns={cn:false,global:false};state.runtime='';
   servers.splice(0);catalog.splice(0);arsenalRecords.splice(0);arsenalWeapons.splice(0);

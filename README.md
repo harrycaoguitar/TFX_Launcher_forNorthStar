@@ -1,31 +1,51 @@
-# TFX Launcher 2.0.0
+# TFX Launcher 2.1.4
 
-TFX Launcher 2.0.0 是面向《泰坦陨落 2》（Northstar 国际服 / 北极星国服 / 原版 / 原版带 Mod Vanilla+）与《泰坦陨落 1》（R1Delta）的**全原生轻量启动器**。
+**中文** | [English](#english)
 
-本版本完成**史诗级底层架构重构**：彻底剥离臃肿的 Electron + Chromium + Node.js 运行时，全面迁移至 **Tauri 2 + Rust + Windows WebView2** 原生架构。
-
-## 2.0.0 史诗级优化一览
-
-| 维度 | 1.x 旧版（Electron） | 2.0.0（Tauri 2 + Rust 原生重构） | 提升幅度 |
-| --- | --- | --- | --- |
-| 安装包体积（Setup.exe） | ~80 MB+ | **2.59 MB** | **暴降 96%+** |
-| 免安装绿色版体积 | ~200 MB+ | **5.31 MB** | **暴降 97%+** |
-| 常驻运行内存 | ~200–350 MB | **~39 MB** | **直降 80%+** |
-| 进程状态探测耗时 | PowerShell 轮询（数百 ms / 偶发转圈） | **Win32 原生快照 < 2 ms** | **百倍提速、零转圈** |
-| 国服 / 国际服内核切换 | 手动折腾或全量重装 | **150 ms 无损热切换** | **秒级切换、零丢 Mod** |
+TFX Launcher 是面向《泰坦陨落 2》（Northstar 国际服 / 北极星国服 / 原版 / 原版带 Mod Vanilla+）与《泰坦陨落 1》（R1Delta）的**全原生轻量启动器**，基于 **Tauri 2 + Rust + Windows WebView2** 构建。
 
 ## 核心特性
 
-- **极速轻量原生架构**：主程序（`TFX-Launcher.exe` + `WebView2Loader.dll`）解压后仅约 `5.3 MB`，安装包仅 `2.59 MB`，秒开零卡顿。
-- **双代泰坦陨落全模式一键启动**：
-  - **Northstar 北极星国服（CN）与国际服（Global）**：内置发行版热切换引擎（约 `150ms` 无损切换官方引导文件与核心模组，完整保留用户模组与皮肤），自动同步 `autoexec_ns_client.cfg` 与主服务器参数，禁用多余黑框控制台（`-noallocconsole` + Win32 `ConsoleWindowClass` 静默隐藏）。
-  - **原版游戏 / 原版带 Mod（Vanilla+）**：未检测到 `R2Titanfall (VanillaPlus)` 或国际服引导组件时自动从 Thunderstore / GitHub 下载安装并实时回报进度。
-  - **泰坦陨落 1（R1Delta）**：支持目录检测、插件管理与一键启动。
-- **实时服务器浏览器**：异步 HTTPS + Rustls 直连 CN（`nscn.wolf109909.top`）与 Global（`northstar.tf`）服务器列表，自动清洗颜色代码。
-- **模组、皮肤与 Icepick 管理**：原生扫描 `mods/` 与 `packages/`，原子写入 `enabledmods.json`（兼容扁平与版本化格式），防止误删核心模组；集成 Thunderstore 模组商店、武器皮肤库（DDS/VTF/Mod/Icepick 导入与保险库备份恢复）以及 Icepick 单人模组管理。
-- **EA 账户与真实诊断**：读取 `fold-launcher` 账户配置，原生探测本地 LSX TCP `3216` 端口与 `accounts.ea.com` HTTPS 连通性。
-- **17 套 WCAG AA 主题 & 5 语言界面**：支持简体中文、繁體中文、English、Deutsch、Français，配置与旧版 `%APPDATA%\fold.json` 100% 互通。
+- **极速轻量原生架构**：安装包约 `2.8 MB`，绿色便携版约 `3.2 MB`，常驻内存约 `39 MB`，Win32 原生进程快照 `< 2 ms`。
+- **全模式一键启动与防误进官服保护**：
+  - 支持 **NorthstarCN（国服）**、**NorthstarEN（国际服）**、**原版**、**原版带 Mod（Vanilla+）** 及 **泰坦陨落 1（R1Delta）**。
+  - 启动前实盘校验核心文件与 `enabledmods.json`，防止误进官服或串台到 `R2Titanfall`。
+- **北极星 CN 一键直连选服**：
+  - 自动拉取全网 CN 在线房并按人数置顶，支持并发测速与实时人数查询。
+  - 优先走主服官方鉴权进服，宕机时自动回退加密直连；自动适配 CN 1.17.7 与国际服 1.31.x 脚本接口。
+- **内置 / 外部 EA 模拟器免冲突**：
+  - 支持内置本地 LSX 3216 EA 模拟器与多账号切换。
+  - 启动前自动检测内置/外部 EA 模拟器或已运行的 EA 客户端，自动附加 `-noOriginStartup`，避免重复拉起 EA App 冲突。
+- **10 路国内镜像自动容灾下载**：首次安装 NorthstarCN / NorthstarEN / Vanilla+ 自动轮询国内镜像与直连兜底，无需加速器即可完成部署。
+- **模组、皮肤与 Icepick 管理**：支持原生拖放导入（`.zip` / `.dds` / `.vtf` / 文件夹）、Thunderstore 模组商店、武器皮肤库备份恢复及三服独立模组配置。
+- **17 套主题 & 5 语言界面**：支持简体中文、繁體中文、English、Deutsch、Français。
 
 ## 快速构建
 
 请参阅 [BUILD.md](./BUILD.md)。
+
+---
+
+## English
+
+TFX Launcher is a **native, lightweight launcher** built with **Tauri 2 + Rust + Windows WebView2** for *Titanfall 2* (Northstar Global / Northstar CN / Vanilla / Vanilla+) and *Titanfall 1* (R1Delta).
+
+### Key Features
+
+- **Ultra-Light Native Architecture**: ~`2.8 MB` installer, ~`3.2 MB` portable ZIP, ~`39 MB` RAM usage, and `< 2 ms` native Win32 process detection.
+- **All-Mode Launch & Anti-Vanilla Fallback Guards**:
+  - Supports **NorthstarCN**, **Northstar Global**, **Vanilla**, **Vanilla+**, and **Titanfall 1 (R1Delta)**.
+  - Verifies core binaries and `enabledmods.json` on disk before every launch to prevent silent fallback to vanilla or profile cross-contamination.
+- **One-Click Northstar CN Direct Connect**:
+  - Fetches live CN servers sorted by player count with concurrent ping & player queries.
+  - Uses masterserver authentication first with encrypted direct-connect fallback, automatically matching CN 1.17.7 and Global 1.31.x Squirrel APIs.
+- **Conflict-Free Built-in & External EA Emulator Support**:
+  - Built-in local LSX (port `3216`) EA emulator with multi-account switching.
+  - Automatically detects built-in/external EA emulators or an already-running EA client and passes `-noOriginStartup` to prevent EA App startup conflicts.
+- **10-Mirror Auto-Failover Installer**: Automatically cycles through mirrors and direct GitHub fallback for NorthstarCN, Northstar Global, and Vanilla+.
+- **Mods, Skins & Icepick Management**: Native drag-and-drop import (`.zip` / `.dds` / `.vtf` / folders), Thunderstore browser, weapon skin vault with restore, and per-server mod profiles.
+- **17 Themes & 5 Languages**: Simplified Chinese, Traditional Chinese, English, German, and French.
+
+### Build from Source
+
+See [BUILD.md](./BUILD.md).

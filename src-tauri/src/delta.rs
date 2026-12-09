@@ -4,6 +4,39 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+#[cfg(windows)]
+fn detect_tf1_from_registry() -> Option<PathBuf> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    for key in &[
+        r"HKLM\SOFTWARE\WOW6432Node\Respawn\Titanfall",
+        r"HKLM\SOFTWARE\Respawn\Titanfall",
+    ] {
+        let out = Command::new("reg")
+            .args(["query", key, "/v", "Install Dir"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok();
+        if let Some(o) = out {
+            if o.status.success() {
+                let text = String::from_utf8_lossy(&o.stdout);
+                for line in text.lines() {
+                    if let Some(idx) = line.find("REG_SZ") {
+                        let val = line[idx + 6..].trim();
+                        if !val.is_empty() {
+                            let p = PathBuf::from(val);
+                            if p.join("Titanfall.exe").is_file() {
+                                return Some(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 fn resolve_tf1_root() -> Option<PathBuf> {
     let conf = settings::load();
     let saved = conf
@@ -13,11 +46,23 @@ fn resolve_tf1_root() -> Option<PathBuf> {
         .trim();
     if !saved.is_empty() {
         let p = PathBuf::from(saved);
-        if p.is_dir() {
+        if p.join("Titanfall.exe").is_file() {
             return Some(p);
         }
     }
+    #[cfg(windows)]
+    if let Some(reg_path) = detect_tf1_from_registry() {
+        return Some(reg_path);
+    }
     for cand in &[
+        r"C:\Program Files\EA Games\Titanfall",
+        r"C:\Program Files (x86)\Origin Games\Titanfall",
+        r"D:\EA Games\Titanfall",
+        r"E:\EA Games\Titanfall",
+        r"F:\EA Games\Titanfall",
+        r"D:\Origin Games\Titanfall",
+        r"E:\Origin Games\Titanfall",
+        r"F:\Origin Games\Titanfall",
         r"D:\Games\Titanfall",
         r"C:\Program Files (x86)\Steam\steamapps\common\Titanfall",
         r"D:\SteamLibrary\steamapps\common\Titanfall",
@@ -129,13 +174,33 @@ pub fn remove_addon(id: &str) -> Result<Value, String> {
     Ok(json!({ "ok": true }))
 }
 
-pub fn launch(steam: bool) -> Result<Value, String> {
-    if steam {
-        Command::new("cmd.exe")
-            .args(["/C", "start", "", "steam://rungameid/1454890"])
+pub fn launch(ea_vanilla: bool) -> Result<Value, String> {
+    if ea_vanilla {
+        let root = match resolve_tf1_root() {
+            Some(p) => p,
+            None => {
+                let picked = rfd::FileDialog::new()
+                    .set_title("未自动检测到 EA 泰坦陨落 1，请手动选择游戏目录")
+                    .pick_folder();
+                let Some(dir) = picked else {
+                    return Ok(json!({ "ok": true, "cancelled": true }));
+                };
+                if !dir.join("Titanfall.exe").is_file() {
+                    return Err("所选目录中未找到 Titanfall.exe，请选择正确的 EA 泰坦陨落 1 游戏目录。".into());
+                }
+                settings::save(&json!({ "r1deltaPath": dir.to_string_lossy() }))?;
+                dir
+            }
+        };
+        let exe = root.join("Titanfall.exe");
+        if !exe.is_file() {
+            return Err("未找到 Titanfall.exe，请重新绑定 EA 泰坦陨落 1 游戏目录。".into());
+        }
+        Command::new(&exe)
+            .current_dir(&root)
             .spawn()
-            .map_err(|e| e.to_string())?;
-        return Ok(json!({ "ok": true }));
+            .map_err(|e| format!("启动 EA 泰坦陨落 1 失败：{e}"))?;
+        return Ok(json!({ "ok": true, "status": status() }));
     }
     let root = resolve_tf1_root().ok_or_else(|| "尚未选择泰坦陨落 1 目录".to_string())?;
     let exe = root.join("r1delta.exe");

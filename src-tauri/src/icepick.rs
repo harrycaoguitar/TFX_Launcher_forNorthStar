@@ -47,9 +47,7 @@ pub fn status() -> Value {
             let raw_name = entry.file_name().to_string_lossy().into_owned();
             let disabled = raw_name.ends_with(".disabled");
             let clean_name = raw_name.trim_end_matches(".disabled").to_string();
-            let manifest = fs::read_to_string(path.join("mod.json"))
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok());
+            let manifest = crate::mods::read_json_lenient(&path.join("mod.json"));
             let name = manifest
                 .as_ref()
                 .and_then(|m| m.get("Name").or_else(|| m.get("name")).and_then(|v| v.as_str()))

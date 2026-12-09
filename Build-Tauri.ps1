@@ -4,13 +4,22 @@
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$version = '2.0.0'
-$fileVersion = '2.0.0.0'
+$version = '2.1.4'
+$fileVersion = '2.1.4.0'
+
+$srcTauri = Join-Path $root 'src-tauri'
+Push-Location $srcTauri
+try {
+  cargo build --release
+  if ($LASTEXITCODE -ne 0) { throw "cargo build --release failed with exit code $LASTEXITCODE" }
+} finally {
+  Pop-Location
+}
 
 $relDir = Join-Path $root 'src-tauri\target\release'
 $bin = Join-Path $relDir 'tfx-launcher-tauri.exe'
 $wv2 = Join-Path $relDir 'WebView2Loader.dll'
-if (!(Test-Path -LiteralPath $bin)) { throw "Missing release binary: $bin (run 'cargo build --release' inside src-tauri first)" }
+if (!(Test-Path -LiteralPath $bin)) { throw "Missing release binary: $bin" }
 if (!(Test-Path -LiteralPath $wv2)) { throw "Missing WebView2Loader.dll: $wv2" }
 
 $rcedit = Join-Path $ToolsRoot 'build-tools\rcedit-x64.exe'

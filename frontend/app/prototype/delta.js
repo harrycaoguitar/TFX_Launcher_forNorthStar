@@ -87,6 +87,16 @@ window.createDeltaViews=function({state,call,ok,render,navigate,report,toast,upd
   document.addEventListener('dragover',event=>{const zone=event.target.closest?.('#r1-dropzone');if(zone){event.preventDefault();zone.classList.add('dragover');}});
   document.addEventListener('dragleave',event=>event.target.closest?.('#r1-dropzone')?.classList.remove('dragover'));
   document.addEventListener('drop',event=>{if(state.title!=='tf1'||!event.target.closest?.('#r1-dropzone'))return;event.preventDefault();event.stopImmediatePropagation();event.target.closest('#r1-dropzone').classList.remove('dragover');if(event.dataTransfer.files.length!==1){toast('请一次导入一个文件或文件夹');return;}inspect({path:fold.getDroppedFilePath(event.dataTransfer.files[0]),name:event.dataTransfer.files[0].name}).catch(report);},true);
+  ipcRenderer.on('tfx-drag-state',(_event,value)=>{
+    if(state.title!=='tf1'||value?.state!=='drop')return;
+    const paths=Array.isArray(value.paths)?value.paths.filter(Boolean):[];
+    if(!paths.length)return;
+    if(paths.length!==1){toast('请一次导入一个文件或文件夹');return;}
+    const first=String(paths[0]);
+    const name=first.split(/[\\/]/).pop()||first;
+    if(state.page!=='installer')navigate('installer',true);
+    inspect({path:first,name}).catch(report);
+  });
   ipcRenderer.on('r1delta-addon-progress',(_event,value)=>{
     if(importFeedback.state.game!=='tf1')return;
     if(value.stage==='reading'&&['choosing','reading'].includes(importFeedback.state.stage)){importFeedback.set({stage:'reading',name:value.sourceName||importFeedback.state.name,detail:'正在检查文件内容',percent:null});return;}
